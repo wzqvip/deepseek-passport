@@ -1,4 +1,6 @@
 // main/passport_portal.c
+// strnlen is POSIX, not C11; ask for it so the host gate builds with glibc as well as with the Windows toolchain.
+#define _POSIX_C_SOURCE 200809L
 #include "passport_portal.h"
 
 #include <stdio.h>
