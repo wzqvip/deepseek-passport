@@ -19,6 +19,32 @@ Rules for this log:
 
 ---
 
+## 2026-11-27 — The remote, chosen
+
+The owner read the state of things and chose: a pocket remote for agents on the computer, voice optional and
+off by default. Voice is not removed. Through the bridge it works end to end; what does not fit is voice
+*without* a computer (80 KB recording reserve against about 40 KB free), and a remote needs the bridge anyway.
+
+- **`CONFIG_PASSPORT_VOICE`, default `n`.** The chat and speech workers are not started, so their buffers
+  and TLS session are never allocated; OK on the pet opens the work screen; speak-mode notifications use the
+  chime. Static DRAM: 177,058 → 170,202 bytes. The `=y` build is unchanged in behaviour and still builds.
+- **Default actions.** The bridge gives a question without options Continue / Stop / Retry / Open on the computer
+  (`continue`, `stop`, `retry`, `open`), with continue selected.
+- **Two presses to stop.** `passport_work_key()` arms a destructive action on the first OK and sends it on
+  the second; moving the selection disarms. Kept in the pure module so it is host-tested.
+- **Sessions.** `session` on a published document; the bridge serves the oldest unanswered question and
+  `pending` counts the rest; the device shows `+N`. `passport_agent.py` now reads its `question_id` from the
+  publish response, which was wrong as soon as two publishers existed.
+- **DSH adapter.** `tools/passport_dsh.py`, written against the endpoints in the `wzqvip/dsh-app` source
+  (`/dsh-efficiency/api/pending`, `/answer`, `/dsh-pet-7340/work-status`), loopback only, tested against a
+  stand-in with those shapes and a real bridge.
+- **The gate runs on Linux.** `strnlen` needed `_POSIX_C_SOURCE`, a test needed `<stdlib.h>`, and
+  `.gitattributes` keeps `*.sh` LF so a Windows checkout no longer breaks `install-actionlint.sh`.
+
+Build: PASS for both configurations (ESP-IDF 5.5.3). Host tests: PASS (full static gate; actionlint not
+installed in that environment). Device: not flashed. Unverified: DSH adapter against a live DSH, runtime heap,
+the two-press stop and `+N` on the panel.
+
 ## 2026-11-27 — The reply that was only thinking
 
 The 2026-10-31 entry left one finding open: `deepseek-flash` answered in `reasoning_content` and left

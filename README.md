@@ -44,7 +44,8 @@ support package.
 | Capability | User-visible behavior |
 | --- | --- |
 | **Pocket pet** | An original Q-style pixel whale idles, blinks, breathes, reacts to button input, and shows speech bubbles. It is the home screen, not a menu. |
-| **Voice conversation** | Press a button, speak, and the pet answers with on-screen text plus spoken audio. Speech-to-text, the language model, and text-to-speech are three independently configurable back ends. |
+| **Agent remote** (primary) | When an agent on the computer needs you, the device chimes and shows the question with Continue selected, so one OK answers it; Stop takes two presses. Several sessions queue, and `tools/passport_dsh.py` connects DeepSeek Harness. |
+| **Voice conversation** (optional, off by default) | With `CONFIG_PASSPORT_VOICE` on, press a button, speak, and the pet answers with on-screen text plus spoken audio, through the bridge on the computer. |
 | **Work companion** | While a DSH session runs on the computer, the device mirror-shows progress, renders option prompts for `UP` / `DOWN` / `OK`, sends the chosen answer back, and plays a chime or speaks the result when the turn ends. |
 | **Setup and web console** | With no saved network the device raises its own access point, shows a QR code, and serves a captive-portal page for Wi-Fi setup. Afterwards it serves a local web console for API keys, providers, voices, brightness, volume, and firmware updates. |
 | **Standby** | Idle screen-off, chime-free standby, and wake on any function button; a dedicated hardware power button remains the only true power control. |

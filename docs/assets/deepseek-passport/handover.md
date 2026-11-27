@@ -7,6 +7,23 @@
 What this device is, how to flash it, how to use it, and — the part that matters most — what has been
 verified and what has not.
 
+## Current checkpoint — 2026-11-27: a remote first
+
+The owner chose the direction on 2026-11-27: **a pocket remote for agents on the computer, voice optional
+and off by default.** `CONFIG_PASSPORT_VOICE` (menuconfig → DeepSeek Passport) is `n` by default; with it
+off, the chat and speech workers never start, OK on the pet opens the work screen, and "speak" notifications
+fall back to the chime. Turning it on restores the push-to-talk conversation unchanged.
+
+On the work screen a question without options offers Continue / Stop / Retry / Open on the computer (labelled in Chinese), with Continue selected:
+**chime, OK** is the common case. Stop (and any `stop`/`cancel`/`deny`-style action) needs a second OK; the row
+says so. Several publishers can wait at once (`session`), the corner shows `+N` for the others, and answering
+one brings the next forward. [`tools/passport_dsh.py`](../../../tools/passport_dsh.py) connects DSH; see the
+[bridge contract](bridge-protocol.md#remote-defaults-and-sessions-2026-11-27).
+
+Build: both `CONFIG_PASSPORT_VOICE=n` and `=y` build with ESP-IDF 5.5.3; static DRAM use fell from 177,058 to
+170,202 bytes with voice off. Host tests: PASS. **Device: not flashed or tested.** Unverified: the DSH adapter
+against a running DSH, the runtime heap gained, and the two-press stop on the panel.
+
 ## Current checkpoint — 2026-10-31
 
 This revision repairs page/gesture ownership, QR lifetime, duplicate work polls, physical answer

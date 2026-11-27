@@ -17,6 +17,27 @@
 
 ---
 
+## 2026-11-27 —— 定下来了:遥控器
+
+产品负责人看过现状后做出选择:做电脑上 Agent 的口袋遥控器,语音可选、默认关闭。语音并没有被删掉:经过桥接它是
+端到端可用的;放不下的只是**不开电脑的语音**(录音预留 80 KB,而空闲约 40 KB),而遥控器本来就需要桥接。
+
+- **`CONFIG_PASSPORT_VOICE`,默认 `n`。** 对话与语音线程不启动,它们的缓冲和 TLS 会话都不会分配;宠物页按 OK
+  打开工作屏;朗读模式的通知改用提示音。静态 DRAM:177,058 → 170,202 字节。`=y` 构建行为不变,仍能编译。
+- **默认动作。** 桥接为没有选项的问题补上 继续 / 停止 / 重试 / 在电脑上打开(`continue`、`stop`、`retry`、`open`),
+  默认选中"继续"。
+- **停止要按两次。** `passport_work_key()` 在第一次 OK 时把破坏性动作"上膛",第二次才发送;移动选择即解除。
+  逻辑放在纯模块里,所以有宿主测试。
+- **会话。** 发布文档可带 `session`;桥接优先给出最早的未回答问题,`pending` 记录其余数量;设备显示 `+N`。
+  `passport_agent.py` 改为从发布响应里读取自己的 `question_id`——一旦有两个发布方,旧做法就会读错。
+- **DSH 适配器。** `tools/passport_dsh.py`,依据 `wzqvip/dsh-app` 源码中的接口(`/dsh-efficiency/api/pending`、
+  `/answer`、`/dsh-pet-7340/work-status`)编写,只连回环地址;用相同形状的替身与真实桥接测试过。
+- **门禁能在 Linux 上跑了。** `strnlen` 需要 `_POSIX_C_SOURCE`,一个测试缺 `<stdlib.h>`,`.gitattributes` 让 `*.sh`
+  保持 LF,Windows 检出不再弄坏 `install-actionlint.sh`。
+
+构建:两种配置均通过(ESP-IDF 5.5.3)。宿主测试:通过(完整静态门禁;该环境未安装 actionlint)。真机:未烧录。
+未验证:DSH 适配器对着运行中的 DSH、运行时堆、面板上的两次确认停止与 `+N`。
+
 ## 2026-11-27 —— 只有"思考"的回复
 
 2026-10-31 的记录留下一个未决发现:`deepseek-flash` 把回答放在 `reasoning_content` 里,`content` 为空。

@@ -67,6 +67,32 @@ These interfaces support actual desktop applications that explicitly publish tas
 mirroring, durable delivery, free-text voice instructions into that session and remote relay remain
 unfinished product requirements; the CLI is not a claim that those features exist.
 
+## Remote defaults and sessions (2026-11-27)
+
+A question published **without options** gets the remote's four defaults, with `selected` 0:
+
+| `action` | Label (shown in Chinese) | Meaning for the receiver |
+| --- | --- | --- |
+| `continue` | Continue | carry on; the default, so "chime, OK" is the whole common case |
+| `stop` | Stop | stop this turn. The device asks for a **second OK** before sending it |
+| `retry` | Retry | run the last step again |
+| `open` | Open on the computer | open the session on the computer; nothing is sent to the agent |
+
+The device asks for the second press for any of `stop`, `cancel`, `abort`, `deny`, `reject` and
+`revert`, whoever published them.
+
+An optional `session` (at most 31 bytes) names the publisher. The bridge keeps one document per
+session (eight at most) and serves the **oldest unanswered question** first, adding `pending` with the
+number of other sessions waiting; with none waiting, the most recently published session is shown. An
+answer may name any session's live `question_id`, and answering wakes held long-polls so the next
+question appears at once. Publishers should read their `question_id` from the `POST /work-status`
+response, not from `GET`, which may be showing someone else.
+
+[`tools/passport_dsh.py`](../../../tools/passport_dsh.py) is the DeepSeek Harness adapter: it reads
+DSH's pending questions and work status on loopback, publishes each pending call as its own session,
+and posts the owner's choice back to DSH. Its endpoint shapes come from the `wzqvip/dsh-app` source and
+are not yet verified against a running DSH.
+
 ## Voice uploads
 
 `POST /voice` accepts bounded little-endian PCM16, mono, 16 kHz, including chunked uploads.
