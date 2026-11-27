@@ -77,5 +77,15 @@ class Document(unittest.TestCase):
         document["preview"].encode("utf-8")
 
 
+class RemoteDefaultsTests(unittest.TestCase):
+    def test_no_actions_leaves_the_choice_to_the_bridge_defaults(self):
+        self.assertEqual(agent.chosen_actions(""), [])
+        document = agent.publish_document("build", "ok", "next?", [], session="ci")
+        self.assertNotIn("option0", document)
+        self.assertEqual(document["session"], "ci")
+
+    def test_given_actions_are_still_parsed(self):
+        self.assertEqual(agent.chosen_actions("a:A"), [("a", "A")])
+
 if __name__ == "__main__":
     unittest.main()

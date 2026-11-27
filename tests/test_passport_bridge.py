@@ -238,5 +238,42 @@ class BridgeTests(unittest.TestCase):
             {"question_id": qid, "action": "conservative"}).encode())
         self.assertEqual(again[0], 409)
 
+    def test_question_without_options_gets_the_remote_defaults(self):
+        code, published = self.post("/work-status", {"task": "refactor", "state": "waiting", "question": "下一步?"})
+        self.assertEqual(code, 200)
+        status = self.get_json("/work-status")
+        self.assertEqual([status.get("action%d" % i) for i in range(4)], ["continue", "stop", "retry", "open"])
+        self.assertEqual(status["option0"], "继续")
+        self.assertEqual(status["selected"], 0)
+        accepted = self.request("POST", "/answer", json.dumps(
+            {"question_id": status["question_id"], "answer": "继续", "action": "continue"}).encode())
+        self.assertEqual(accepted[0], 200)
+
+    def test_sessions_queue_oldest_waiting_first_and_count_the_rest(self):
+        self.post("/work-status", {"session": "a", "task": "build", "state": "running"})
+        _, b = self.post("/work-status", {"session": "b", "task": "deploy", "state": "waiting", "question": "go?"})
+        _, c = self.post("/work-status", {"session": "c", "task": "review", "state": "waiting", "question": "merge?"})
+        status = self.get_json("/work-status")
+        self.assertEqual(status["session"], "b")
+        self.assertEqual(status["pending"], 1)
+        # Answering the one on screen brings the next forward, and wakes a held long-poll.
+        version = status["version"]
+        self.assertEqual(self.post("/answer", {"question_id": b["question_id"], "action": "continue"})[0], 200)
+        code, after = self.status_json(f"/work-status?wait=1&since={version}")
+        self.assertEqual(after["session"], "c")
+        self.assertNotIn("pending", after)
+        # A question that moved behind another can still be answered by its id.
+        _, d = self.post("/work-status", {"session": "d", "task": "test", "state": "waiting", "question": "rerun?"})
+        self.assertEqual(self.get_json("/work-status")["session"], "c")
+        self.assertEqual(self.post("/answer", {"question_id": d["question_id"], "action": "retry"})[0], 200)
+        self.assertEqual(self.get_json("/answers?question_id=" + d["question_id"])["action"], "retry")
+        # With nothing waiting, the most recently published session is shown.
+        self.post("/answer", {"question_id": c["question_id"], "action": "stop"})
+        self.post("/work-status", {"session": "a", "task": "build", "state": "done"})
+        self.assertEqual(self.get_json("/work-status")["session"], "a")
+
+    def test_session_name_is_bounded(self):
+        self.assertEqual(self.post("/work-status", {"session": "x" * 32, "task": "t"})[0], 400)
+
 if __name__ == "__main__":
     unittest.main()

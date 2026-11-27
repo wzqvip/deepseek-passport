@@ -94,13 +94,17 @@ def parse_actions(spec: str) -> list[tuple[str, str]]:
     return actions
 
 
-def publish_document(title: str, preview: str, question: str, actions: list[tuple[str, str]]) -> dict:
+def publish_document(title: str, preview: str, question: str, actions: list[tuple[str, str]],
+                     session: str = "") -> dict:
+    """With no actions the bridge offers its defaults: continue, stop, retry, open."""
     document = {
         "task": title[:63],
         "state": "waiting",
         "preview": preview[:95],
         "question": question[:95],
     }
+    if session:
+        document["session"] = session[:31]
     for index, (action_id, label) in enumerate(actions):
         document[f"option{index}"] = label[:47]
         document[f"action{index}"] = action_id[:31]
@@ -117,12 +121,23 @@ def wait_for_answer(base: str, question_id: str, timeout_s: float) -> dict:
     raise SystemExit("passport_agent: no choice was made before the timeout")
 
 
+def chosen_actions(spec: str) -> list[tuple[str, str]]:
+    return parse_actions(spec) if spec.strip() else []
+
+
+def publish(base: str, document: dict) -> str:
+    """Publish and return this document's own question id.
+
+    Read from the publish response, not from GET /work-status: with several sessions waiting, the screen
+    may be showing someone else's question.
+    """
+    return request(base, "POST", "/work-status", document).get("question_id", "")
+
+
 def cmd_publish(args: argparse.Namespace) -> int:
-    actions = parse_actions(args.actions)
-    document = publish_document(args.title, args.preview or "", args.question, actions)
-    request(args.bridge, "POST", "/work-status", document)
-    status = request(args.bridge, "GET", "/work-status")
-    question_id = status.get("question_id", "")
+    actions = chosen_actions(args.actions)
+    document = publish_document(args.title, args.preview or "", args.question, actions, args.session)
+    question_id = publish(args.bridge, document)
     print(f"passport_agent: published on the device: {document['task']} / {document['preview']}")
     if args.no_wait:
         return 0
@@ -132,7 +147,7 @@ def cmd_publish(args: argparse.Namespace) -> int:
 
 
 def cmd_run(args: argparse.Namespace) -> int:
-    actions = parse_actions(args.actions)
+    actions = chosen_actions(args.actions)
     command = [a for a in args.command if a != "--"]
     if not command:
         raise SystemExit("passport_agent: give a command after --")
@@ -142,10 +157,8 @@ def cmd_run(args: argparse.Namespace) -> int:
     elapsed = time.time() - started
     preview = summarize(output)
     title = args.title or " ".join(command)[:63]
-    document = publish_document(title, preview, args.question, actions)
-    request(args.bridge, "POST", "/work-status", document)
-    status = request(args.bridge, "GET", "/work-status")
-    question_id = status.get("question_id", "")
+    document = publish_document(title, preview, args.question, actions, args.session)
+    question_id = publish(args.bridge, document)
     print(f"passport_agent: {title!r} exited {completed.returncode} in {elapsed:.1f}s")
     print(f"passport_agent: preview on the device: {preview}")
     if args.no_wait:
@@ -162,21 +175,25 @@ def cmd_run(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--bridge", default=os.environ.get("PASSPORT_BRIDGE_URL", "http://127.0.0.1:8080"))
+    parser.add_argument("--session", default=os.environ.get("PASSPORT_SESSION", ""),
+                        help="a name for this publisher, so several can wait at once (at most 31 bytes)")
     sub = parser.add_subparsers(dest="mode", required=True)
 
-    publish = sub.add_parser("publish", help="publish a task you already have")
-    publish.add_argument("--title", required=True)
-    publish.add_argument("--preview", default="", help=f"one line, cut to {PREVIEW_CHARS} characters")
-    publish.add_argument("--question", default="What next?")
-    publish.add_argument("--actions", required=True, help="id:Label,id:Label (at most four)")
-    publish.add_argument("--no-wait", action="store_true")
-    publish.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_S)
-    publish.set_defaults(func=cmd_publish)
+    publish_cmd = sub.add_parser("publish", help="publish a task you already have")
+    publish_cmd.add_argument("--title", required=True)
+    publish_cmd.add_argument("--preview", default="", help=f"one line, cut to {PREVIEW_CHARS} characters")
+    publish_cmd.add_argument("--question", default="What next?")
+    publish_cmd.add_argument("--actions", default="",
+                         help="id:Label,id:Label (at most four); omitted: continue, stop, retry, open")
+    publish_cmd.add_argument("--no-wait", action="store_true")
+    publish_cmd.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_S)
+    publish_cmd.set_defaults(func=cmd_publish)
 
     run = sub.add_parser("run", help="run a command, publish its outcome, then act on the choice")
     run.add_argument("--title", default="")
     run.add_argument("--question", default="What next?")
-    run.add_argument("--actions", required=True, help="id:Label,id:Label (at most four)")
+    run.add_argument("--actions", default="",
+                     help="id:Label,id:Label (at most four); omitted: continue, stop, retry, open")
     run.add_argument("--on-action", default="", help="shell command; {action} and {output} are substituted")
     run.add_argument("--no-wait", action="store_true")
     run.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_S)

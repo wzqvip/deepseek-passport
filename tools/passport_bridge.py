@@ -105,18 +105,39 @@ class RequestError(Exception):
         self.code, self.message = code, message
 
 
+# The remote's default choices, offered whenever a publisher asks a question without naming any. The machine
+# names are what a receiving program switches on; the labels are what the owner reads. "continue" comes first
+# because it is selected by default: hearing the chime and pressing OK is the whole common case. "stop" is one
+# of the names the device asks a second press for.
+DEFAULT_ACTIONS = (("continue", "继续"), ("stop", "停止"), ("retry", "重试"), ("open", "在电脑上打开"))
+MAX_SESSIONS = 8
+
+
+def with_default_actions(document):
+    """A question with no options gets the remote's four default choices."""
+    if not document.get("question") or document.get("option0"):
+        return document
+    document = dict(document)
+    for i, (action, label) in enumerate(DEFAULT_ACTIONS):
+        document["option" + str(i)] = label
+        document["action" + str(i)] = action
+    document.setdefault("selected", 0)
+    return document
+
+
 def validate_status(document):
     """Keep the flat wire document within the firmware's UTF-8 buffer limits."""
     if not isinstance(document, dict):
         raise RequestError(400, "status must be an object")
-    allowed = {"task", "state", "progress", "question", "question_id", "selected", "preview"}
+    document = with_default_actions(document)
+    allowed = {"task", "state", "progress", "question", "question_id", "selected", "preview", "session"}
     allowed.update("option" + str(i) for i in range(4))
     # The machine name of each choice, so a receiving program can switch on an identifier instead of on
     # the text a human happens to read. Optional: a question typed by hand has labels only.
     allowed.update("action" + str(i) for i in range(4))
     if set(document) - allowed:
         raise RequestError(400, "unknown status fields")
-    for key, limit in [("task", 63), ("question", 95), ("question_id", 63), ("preview", 95)] + [
+    for key, limit in [("task", 63), ("question", 95), ("question_id", 63), ("preview", 95), ("session", 31)] + [
             ("option" + str(i), 47) for i in range(4)] + [
             ("action" + str(i), 31) for i in range(4)]:
         value = document.get(key, "")
@@ -168,6 +189,9 @@ class BridgeServer(ThreadingHTTPServer):
         self.turns = OrderedDict()
         self.latest = None
         self.status = validate_status(work_status) if work_status is not None else None
+        # One document per publishing session, oldest publication first. Several agents can be waiting at
+        # once; the device shows one and is told how many more are behind it.
+        self.sessions = OrderedDict()
         self.status_file = status_file
         self.answers = OrderedDict()
         self.slow_transcription_s = slow_transcription_s
@@ -189,7 +213,25 @@ class BridgeServer(ThreadingHTTPServer):
         finally:
             self.request_slots.release()
 
+    def _unanswered(self, document):
+        qid = document.get("question_id", "")
+        return bool(document.get("question")) and (qid or "legacy") not in self.answers
+
     def get_status(self):
+        """The document the device should show, with `pending` set to how many others are waiting.
+
+        The oldest unanswered question wins, because it has waited longest; with none, the most recently
+        published session is shown. Caller holds `lock`.
+        """
+        if self.sessions:
+            documents = list(self.sessions.values())
+            waiting = [d for d in documents if self._unanswered(d)]
+            chosen = waiting[0] if waiting else max(documents, key=lambda d: d["_published"])
+            result = {k: v for k, v in chosen.items() if not k.startswith("_")}
+            others = len(waiting) - (1 if chosen in waiting else 0)
+            if others:
+                result["pending"] = others
+            return result
         if self.status is not None:
             return dict(self.status)
         if self.status_file:
@@ -572,7 +614,12 @@ class Handler(BaseHTTPRequestHandler):
             if document.get("question"):
                 document["question_id"] = uuid.uuid4().hex
             with self.server.lock:
-                self.server.status = document
+                session = document.get("session", "")
+                stored = dict(document, _published=time.monotonic())
+                self.server.sessions.pop(session, None)
+                self.server.sessions[session] = stored
+                while len(self.server.sessions) > MAX_SESSIONS:
+                    self.server.sessions.popitem(last=False)
             with self.server.status_cond:
                 self.server.status_version += 1
                 self.server.status_cond.notify_all()
@@ -584,8 +631,16 @@ class Handler(BaseHTTPRequestHandler):
                 raise RequestError(400, "unknown answer fields")
             with self.server.lock:
                 status = self.server.get_status()
+                wanted = answer.get("question_id", "")
+                if wanted:
+                    # Any session's live question may be answered, not only the one on the screen: the
+                    # device can have been showing a question that has since moved behind another.
+                    for document in self.server.sessions.values():
+                        if document.get("question_id") == wanted:
+                            status = {k: v for k, v in document.items() if not k.startswith("_")}
+                            break
                 qid = status.get("question_id", "")
-                if not status.get("question") or answer.get("question_id", "") != qid:
+                if not status.get("question") or wanted != qid:
                     raise RequestError(409, "question changed")
                 label = answer.get("answer")
                 action = answer.get("action")
@@ -609,6 +664,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.server.answers[key] = result
                 while len(self.server.answers) > 64:
                     self.server.answers.popitem(last=False)
+            # An answer can bring the next waiting session forward, so a held long-poll must hear about it.
+            with self.server.status_cond:
+                self.server.status_version += 1
+                self.server.status_cond.notify_all()
             self._json({"ok": True})
             return
         raise RequestError(404, "not found")
@@ -690,9 +749,10 @@ class Handler(BaseHTTPRequestHandler):
             with self.server.lock:
                 answer = self.server.answers.get(qid)
                 status = self.server.get_status()
+                live = any(d.get("question_id") == qid for d in self.server.sessions.values())
                 if answer:
                     result = dict(answer, ready=1)
-                elif status.get("question_id") == qid:
+                elif live or status.get("question_id") == qid:
                     result = {"ready": 0, "question_id": qid}
                 else:
                     raise RequestError(404, "unknown or expired question")
