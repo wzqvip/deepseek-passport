@@ -662,7 +662,9 @@ esp_err_t passport_provision_start(void)
     }
 
     s_active = true;
-    ESP_LOGI(TAG, "热点已启动: ssid=%s password=%s 地址=%s", s_ssid, s_password, s_address);
+    // The password is on the panel for the person holding the device; it does not belong in a log that
+    // anyone with the USB cable, or a pasted bug report, can read.
+    ESP_LOGI(TAG, "热点已启动: ssid=%s 地址=%s", s_ssid, s_address);
     // Recorded from this side rather than inferred: the interface exists, it has an address, and the
     // events above say whether the driver raised it.
     record_event("ap configured: ssid %s, address %s, channel %u", s_ssid, s_address,

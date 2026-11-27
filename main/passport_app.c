@@ -1057,6 +1057,13 @@ esp_err_t passport_app_start(void)
     // must already point at the CJK-capable face.
     passport_fonts_init();
     build_home();
+    // The screens that live for the whole session are built now, before the setup screen can be. The setup
+    // screen (and its QR) is the one that comes and goes; built first, as it is on a device with no saved
+    // network, its deletion left holes between the long-lived screens and the LVGL pool measured 69%
+    // fragmented on 2026-11-27 with its largest free block at 1,312 bytes. Built in this order, the transient
+    // allocation sits after the permanent ones and is returned as one piece.
+    build_work();
+    build_settings();
     bsp_lvgl_unlock();
 
     s_running = true;
