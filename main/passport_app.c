@@ -472,12 +472,20 @@ static void build_setup(void)
     setup_refresh();
 }
 
+static void lasting_screens_release(void);
+
 void passport_app_show_setup(void)
 {
     if (!bsp_lvgl_lock(1000)) {
         return;
     }
     if (s_setup == NULL) {
+        // Setup and its QR need most of the 20 KB LVGL pool. With home, work and settings all built, about
+        // 1.7 KB was left and lv_label_create returned NULL: the null assert then spun passport_app under
+        // the task watchdog (device, 2026-11-27, settings -> network setup). Work and settings are rebuilt
+        // from their state when next shown, so they are given back first.
+        lv_screen_load(s_screen);
+        lasting_screens_release();
         build_setup();
     }
     setup_refresh();
@@ -766,6 +774,31 @@ void passport_app_show_settings(void)
     bsp_lvgl_unlock();
 }
 
+// Delete the work and settings screens; both are rebuilt lazily from s_work_view and s_settings_index.
+// Caller holds the LVGL lock and has loaded a screen that is neither of them.
+static void lasting_screens_release(void)
+{
+    if (s_settings != NULL) {
+        lv_obj_delete(s_settings);
+        s_settings = NULL;
+        s_settings_info = NULL;
+        memset(s_settings_items, 0, sizeof(s_settings_items));
+    }
+    if (s_work != NULL) {
+        lv_obj_delete(s_work);
+        s_work = NULL;
+        s_work_task = NULL;
+        s_work_state = NULL;
+        s_work_bar = NULL;
+        s_work_percent = NULL;
+        s_work_question = NULL;
+        s_work_preview = NULL;
+        for (int i = 0; i < PASSPORT_WORK_MAX_OPTIONS; i++) {
+            s_work_options[i] = NULL;
+        }
+    }
+}
+
 // For the worker, which holds no lock when it acts on what the menu asked for.
 static void settings_refresh_locked(void)
 {
@@ -1025,19 +1058,19 @@ static void app_task(void *arg)
                 if (err != ESP_OK) passport_config_mutable()->brightness = now;
                 bsp_display_backlight(err == ESP_OK ? next : now);
                 settings_refresh_locked();
-                if (err != ESP_OK && bsp_lvgl_lock(500)) {
+                if (err != ESP_OK && s_settings_info != NULL && bsp_lvgl_lock(500)) {
                     lv_label_set_text(s_settings_info, "设置失败");
                     bsp_lvgl_unlock();
                 }
                 break;
             }
             case SETTINGS_ACT_VOICE_TEST: {
-                if (bsp_lvgl_lock(500)) {
+                if (s_settings_info != NULL && bsp_lvgl_lock(500)) {
                     lv_label_set_text(s_settings_info, "已提交试听");
                     bsp_lvgl_unlock();
                 }
                 const esp_err_t err = passport_speech_speak("你好，我是 DeepSeek 随身宠物。");
-                if (err != ESP_OK && bsp_lvgl_lock(500)) {
+                if (err != ESP_OK && s_settings_info != NULL && bsp_lvgl_lock(500)) {
                     lv_label_set_text(s_settings_info, "试听失败,请重试");
                     bsp_lvgl_unlock();
                 }
