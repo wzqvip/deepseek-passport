@@ -107,7 +107,8 @@ static esp_err_t run_turn(const char *prompt)
     build_endpoint(cfg->llm_base_url, url, sizeof(url));
 
     if (!passport_provider_chat_body(cfg->llm_model, prompt, s_previous_prompt,
-            s_previous_reply, s_body, sizeof(s_body))) {
+            s_previous_reply, passport_provider_thinking_off(cfg->llm_base_url),
+            s_body, sizeof(s_body))) {
         passport_app_show_error("Request text too long");
         return ESP_ERR_INVALID_SIZE;
     }
@@ -135,11 +136,22 @@ static esp_err_t run_turn(const char *prompt)
         return ESP_FAIL;
     }
 
-    size_t decoded = 0u;
-    const passport_json_status_t js =
-        passport_json_string(s_response, strlen(s_response), "content", s_answer, ANSWER_MAX, &decoded);
-    if (js != PASSPORT_JSON_OK && js != PASSPORT_JSON_TRUNCATED) {
-        ESP_LOGW(TAG, "无法解析回复(状态 %d)", (int)js);
+    const passport_answer_t answer =
+        passport_provider_chat_answer(s_response, strlen(s_response), s_answer, ANSWER_MAX);
+    if (answer == PASSPORT_ANSWER_THINKING_ONLY) {
+        // A reasoning model spent the whole token budget thinking. Saying so beats a silent pet:
+        // the fix is a non-thinking model or endpoint, not another press.
+        ESP_LOGW(TAG, "回复只有 reasoning_content,content 为空");
+        passport_app_show_error("Model only thought, no answer");
+        return ESP_FAIL;
+    }
+    if (answer == PASSPORT_ANSWER_EMPTY) {
+        ESP_LOGW(TAG, "回复 content 为空");
+        passport_app_show_error("Empty reply");
+        return ESP_FAIL;
+    }
+    if (answer == PASSPORT_ANSWER_UNREADABLE) {
+        ESP_LOGW(TAG, "无法解析回复");
         passport_app_show_error("Unreadable reply");
         return ESP_FAIL;
     }

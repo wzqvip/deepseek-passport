@@ -105,7 +105,7 @@ run_static_checks() {
         -o "${test_dir}/test_passport_gate"
     "${test_dir}/test_passport_gate"
     "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Imain \
-        tests/test_passport_provider.c main/passport_provider.c \
+        tests/test_passport_provider.c main/passport_provider.c main/passport_json.c \
         -o "${test_dir}/test_passport_provider"
     "${test_dir}/test_passport_provider"
     # -lm: the test checks the integer approximation against the library's sine; the firmware

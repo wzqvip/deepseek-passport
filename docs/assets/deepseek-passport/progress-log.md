@@ -19,6 +19,23 @@ Rules for this log:
 
 ---
 
+## 2026-11-27 — The reply that was only thinking
+
+The 2026-10-31 entry left one finding open: `deepseek-flash` answered in `reasoning_content` and left
+`content` empty. DeepSeek's [thinking-mode guide](https://api-docs.deepseek.com/guides/thinking_mode)
+says thinking is on by default and is switched off with `"thinking": {"type": "disabled"}`. With a
+256-token budget a thinking model can spend all of it before answering.
+
+The chat body now sends that switch, but only to `api.deepseek.com`: other OpenAI-compatible hosts
+spell it differently, and an unknown field is not worth a 400 on someone else's endpoint. Reading the
+answer moved into `passport_provider_chat_answer()`, which tells an empty answer with reasoning
+(`Model only thought, no answer` on the bubble) apart from an empty answer and an unreadable document.
+Reasoning is never shown as the answer. Host tests cover the 2026-10-31 shape, `content: null`, reasoning
+listed before content, truncation, and an error document.
+
+Build: not run (no ESP-IDF in this session). Host tests: PASS. Device tests: not run. Unverified: that
+the live endpoint accepts the switch for `deepseek-flash` and returns non-empty `content`.
+
 ## 2026-11-01 — Long answers leave the device; the pocket gets a preview and actions
 
 The owner said the project felt impossible, and named the reason: an agent's reply is long, and there is no

@@ -17,6 +17,20 @@
 
 ---
 
+## 2026-11-27 —— 只有"思考"的回复
+
+2026-10-31 的记录留下一个未决发现:`deepseek-flash` 把回答放在 `reasoning_content` 里,`content` 为空。
+DeepSeek 的[思考模式文档](https://api-docs.deepseek.com/guides/thinking_mode)说明思考默认开启,
+用 `"thinking": {"type": "disabled"}` 关闭。预算只有 256 个 token 时,思考模型可能在回答之前就把预算花光。
+
+对话请求现在会带上这个开关,但**只发给 `api.deepseek.com`**:其他 OpenAI 兼容服务的写法不同,为一个未知字段
+在别人的端点上换来 400 不值得。读取回答移到了 `passport_provider_chat_answer()`,它区分"答案为空但有推理"
+(气泡显示 `Model only thought, no answer`)、"答案为空"和"无法解析"。推理内容永远不会被当作答案显示。
+宿主测试覆盖了 2026-10-31 的形状、`content: null`、推理排在 content 之前、截断与错误文档。
+
+构建:未运行(本会话没有 ESP-IDF)。宿主测试:通过。真机测试:未运行。未验证:线上端点对 `deepseek-flash`
+是否接受该开关并返回非空 `content`。
+
 ## 2026-10-31 —— 烧录之后,设备立刻交出两个"编译阶段不可能看见"的 bug
 
 主人授权烧录。用 `4306046` 构建的镜像**分段**写入 COM47,保留 NVS 里的 Wi-Fi 凭据与密钥;随后设备说出了

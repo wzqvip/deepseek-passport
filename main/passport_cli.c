@@ -40,6 +40,7 @@
 #include "passport_config_store.h"
 #include "passport_http.h"
 #include "passport_json.h"
+#include "passport_provider.h"
 #include "passport_fonts.h"
 #include "passport_utf8.h"
 #include "passport_notify.h"
@@ -686,11 +687,13 @@ static int cmd_llm(int argc, char **argv)
         char escaped[320];
         json_escape(prompt, escaped, sizeof(escaped));
 
-        char body[640];
+        char body[680];
         snprintf(body, sizeof(body),
                  "{\"model\":\"%s\",\"messages\":[{\"role\":\"user\",\"content\":\"%s\"}],"
-                 "\"max_tokens\":256,\"stream\":false}",
-                 cfg->llm_model, escaped);
+                 "\"max_tokens\":256%s,\"stream\":false}",
+                 cfg->llm_model, escaped,
+                 passport_provider_thinking_off(cfg->llm_base_url)
+                     ? ",\"thinking\":{\"type\":\"disabled\"}" : "");
 
         // Heap, not stack: this task's stack already has to hold a TLS handshake,
         // and the response buffer is the largest thing here.
@@ -721,18 +724,18 @@ static int cmd_llm(int argc, char **argv)
         } else if (res.status != 200) {
             printf("llm ask: HTTP %d\n  body: %.200s\n", res.status, resp);
         } else {
-            size_t decoded = 0u;
-            const passport_json_status_t js =
-                passport_json_string(resp, strlen(resp), "content", answer, 1024, &decoded);
+            const passport_answer_t js = passport_provider_chat_answer(resp, strlen(resp), answer, 1024);
             printf("  %lld ms, %d B response, largest free block with the session live: %u KiB\n",
                    (long long)res.elapsed_ms, res.body_len,
                    (unsigned)(res.largest_during / 1024u));
-            if (js == PASSPORT_JSON_OK) {
+            if (js == PASSPORT_ANSWER_OK) {
                 printf("  reply: %s\n", answer);
                 rc = 0;
-            } else if (js == PASSPORT_JSON_TRUNCATED) {
-                printf("  reply (truncated from %u B): %s\n", (unsigned)decoded, answer);
+            } else if (js == PASSPORT_ANSWER_TRUNCATED) {
+                printf("  reply (truncated): %s\n", answer);
                 rc = 0;
+            } else if (js == PASSPORT_ANSWER_THINKING_ONLY) {
+                printf("  content is empty and reasoning_content is not: the model spent its budget thinking\n");
             } else {
                 printf("  could not read the reply (status %d); raw body: %.200s\n",
                        (int)js, resp);

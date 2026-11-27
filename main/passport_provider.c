@@ -1,6 +1,7 @@
 // Wire format from SiliconFlow official audio/transcriptions and audio/speech API.
 // Pure helpers: no network access, credentials, or ESP-IDF dependency.
 #include "passport_provider.h"
+#include "passport_json.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -78,9 +79,37 @@ bool passport_provider_tts_body(const char *model, const char *voice, const char
         "\"response_format\":\"pcm\",\"sample_rate\":16000,\"stream\":true}",m,v,t);
     return n>0 && (size_t)n<size;
 }
-bool passport_provider_chat_body(const char *model, const char *prompt,
-    const char *previous_prompt, const char *previous_reply, char *out, size_t size)
+bool passport_provider_thinking_off(const char *base_url)
 {
+    return base_url != NULL && strstr(base_url, "api.deepseek.com") != NULL;
+}
+
+passport_answer_t passport_provider_chat_answer(const char *json, size_t len, char *out, size_t size)
+{
+    if (!json || !out || !size) return PASSPORT_ANSWER_UNREADABLE;
+    out[0] = 0;
+    size_t decoded = 0u;
+    const passport_json_status_t st = passport_json_string(json, len, "content", out, size, &decoded);
+    if (st == PASSPORT_JSON_BAD_INPUT) { out[0] = 0; return PASSPORT_ANSWER_UNREADABLE; }
+    if (st == PASSPORT_JSON_TRUNCATED && out[0]) return PASSPORT_ANSWER_TRUNCATED;
+    if (st == PASSPORT_JSON_OK && out[0]) return PASSPORT_ANSWER_OK;
+    out[0] = 0;
+    // Only the presence of reasoning matters, so a small scratch buffer is enough.
+    char scratch[8];
+    size_t thought = 0u;
+    const passport_json_status_t rs =
+        passport_json_string(json, len, "reasoning_content", scratch, sizeof(scratch), &thought);
+    if ((rs == PASSPORT_JSON_OK || rs == PASSPORT_JSON_TRUNCATED) && thought > 0u)
+        return PASSPORT_ANSWER_THINKING_ONLY;
+    return (st == PASSPORT_JSON_NOT_FOUND && rs == PASSPORT_JSON_NOT_FOUND)
+        ? PASSPORT_ANSWER_UNREADABLE : PASSPORT_ANSWER_EMPTY;
+}
+
+bool passport_provider_chat_body(const char *model, const char *prompt,
+    const char *previous_prompt, const char *previous_reply, bool thinking_off,
+    char *out, size_t size)
+{
+    const char *thinking = thinking_off ? ",\"thinking\":{\"type\":\"disabled\"}" : "";
     char m[192], p[400], hp[400], hr[512];
     if (!model || !*model || !prompt || !*prompt || !out || !size ||
         !escape(model,m,sizeof(m)) || !escape(prompt,p,sizeof(p)) ||
@@ -94,11 +123,11 @@ bool passport_provider_chat_body(const char *model, const char *prompt,
             "{\"role\":\"system\",\"content\":\"%s\"},"
             "{\"role\":\"user\",\"content\":\"%s\"},"
             "{\"role\":\"assistant\",\"content\":\"%s\"},"
-            "{\"role\":\"user\",\"content\":\"%s\"}],\"max_tokens\":256,\"stream\":false}",m,persona,hp,hr,p);
+            "{\"role\":\"user\",\"content\":\"%s\"}],\"max_tokens\":256%s,\"stream\":false}",m,persona,hp,hr,p,thinking);
     } else {
         n=snprintf(out,size,"{\"model\":\"%s\",\"messages\":["
             "{\"role\":\"system\",\"content\":\"%s\"},"
-            "{\"role\":\"user\",\"content\":\"%s\"}],\"max_tokens\":256,\"stream\":false}",m,persona,p);
+            "{\"role\":\"user\",\"content\":\"%s\"}],\"max_tokens\":256%s,\"stream\":false}",m,persona,p,thinking);
     }
     if (n<=0 || (size_t)n>=size) { out[0]=0; return false; }
     return true;
