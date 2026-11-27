@@ -11,16 +11,18 @@ the identifiers in [requirements.md](requirements.md); design detail is in
 
 ## Status
 
+Updated 2026-11-27 from the [handover](handover.md) and [progress log](progress-log.md); the log holds the evidence for each line.
+
 | Milestone | Goal | Status |
 | --- | --- | --- |
 | `M0` | Requirements, architecture, and decisions recorded | **Complete** — documents written and the product owner answered `Q-1`, `Q-4`, `Q-5`, `Q-6`, `Q-8`, and `Q-10` on 2026-10-13. `Q-2`, `Q-3`, `Q-7`, and `Q-9` stay open and block nothing |
-| `M1` | Prove the memory and audio budget on hardware | Not started |
-| `M2` | Bridge, configuration store, network, and a text-only conversation | Not started |
-| `M3` | Voice in and voice out | Not started |
-| `M4` | Work mode with a live agent session | Not started |
-| `M5` | Provisioning and the web console | Not started |
-| `M6` | Pixel pet, art, fonts, and localization | Not started |
-| `M7` | Standby, power profiles, and release polish | Not started |
+| `M1` | Prove the memory and audio budget on hardware | **Mostly complete** — heap, largest free block and LVGL pool measured at every stage; one TLS session needs about 20 KB contiguous, which forced the LVGL draw buffer down to 20 lines and the pool to 20 KB (largest free block 29.7 KB after the change, 2026-10-31). Microphone-off-during-playback verified. Standby current still needs a USB power meter |
+| `M2` | Bridge, configuration store, network, and a text-only conversation | **Complete** — DeepSeek answers over HTTPS from the device; 19-field NVS configuration with secret masking; Wi-Fi station with reconnect. The companion bridge exists as `tools/passport_bridge.py` (`tools/start_bridge.py` launches it on the current LAN address) |
+| `M3` | Voice in and voice out | **Partial** — push-to-talk through the bridge works end to end with real speech providers in both directions (session 40). Direct mode without a computer is blocked by memory: the recording budget reserves 80 KB and only about 40 KB is free, so `record=0.0s`. Interim transcripts (`R-B11`) and `R-B7` latency targets are not yet measured |
+| `M4` | Work mode with a live agent session | **Partial** — the device shows tasks a companion publishes (title, one-line preview, question, up to four named actions) with long-poll, and returns the chosen action; verified on hardware with `tools/passport_agent.py` (2026-11-01). Mirroring a live DeepSeek Harness session automatically is not implemented |
+| `M5` | Provisioning and the web console | **Mostly complete** — SoftAP with captive portal, on-screen QR verified module by module, web console on both AP and station interfaces with secrets never rendered, diagnostics page. Not verified: a phone camera reading the QR off the glass. OTA deferred (`Q-6`) |
+| `M6` | Pixel pet, art, fonts, and localization | **Mostly complete** — the original whale pet with nine expressions, CJK font generated from a real inventory and checked by `ui audit`; the upstream demo shell is removed |
+| `M7` | Standby, power profiles, and release polish | **Partial** — connected standby (backlight off, key wake) and the merged release image work. Deep sleep is deliberately refused until every producer can stop safely; standby current is unmeasured; battery profile deferred (`Q-8`) |
 
 ## M0 — Requirements, architecture, and decisions
 

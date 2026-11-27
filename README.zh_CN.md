@@ -31,8 +31,9 @@ DeepSeek Harness（DSH）会话的遥控器与通知面板。
 > 见[交付说明](docs/assets/deepseek-passport/handover.zh_CN.md)与
 > [进度日志](docs/assets/deepseek-passport/progress-log.zh_CN.md)。
 >
-> 还差一块没写的是**配套桥接服务**——那是跑在电脑上的程序,不是固件。它的契约已经完整,而且设备是对着
-> 它的一份替身实现验证过的。
+> 电脑端的**配套桥接服务**也已实现:`tools/passport_bridge.py`,用 `tools/start_bridge.py` 启动。
+> 仍未完成的部分列在[路线图](docs/assets/deepseek-passport/roadmap.zh_CN.md#状态)里:免电脑的语音放不进内存,
+> 工作模式显示的是伴侣程序发布的任务而不是镜像运行中的 DeepSeek Harness 会话,深睡被有意拒绝。
 
 ## 它能做什么
 
@@ -117,7 +118,7 @@ sdkconfig.defaults、partitions.csv 上游构建基线
 | --- | --- |
 | [FoloToy/ai-passport](https://github.com/FoloToy/ai-passport) | 上游开源可穿戴 AI 平台：硬件事实、BSP 与示例基线 |
 | [wzqvip/dsh-app](https://github.com/wzqvip/dsh-app) | DSH 插件包，向外提供 Agent 提问与工作进度；设备可用的工作状态与通知接口在这里 |
-| [DeepSeek Harness](https://github.com/deepseek-ai) | 本设备所镜像的 Agent 宿主 |
+| [DeepSeek Harness](https://github.com/deepseek-ai) | 本设备计划镜像的 Agent 宿主;目前设备显示的是伴侣程序发布的任务 |
 
 ## 已托管项目
 

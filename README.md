@@ -34,9 +34,10 @@ support package.
 > explicitly rather than left implied — see the [handover](docs/assets/deepseek-passport/handover.md)
 > and the [progress log](docs/assets/deepseek-passport/progress-log.md).
 >
-> One piece is not written yet: the companion bridge, which is a program for a computer rather than
-> firmware. Its contract is complete and the device has been verified against a stand-in
-> implementation of it.
+> The companion bridge on the computer exists too: `tools/passport_bridge.py`, started with
+> `tools/start_bridge.py`. What is still open is listed in the [roadmap](docs/assets/deepseek-passport/roadmap.md#status):
+> voice without a computer does not fit in memory, work mode shows tasks a companion publishes
+> rather than mirroring a live DeepSeek Harness session, and deep sleep is deliberately refused.
 
 ## What it does
 
@@ -125,7 +126,7 @@ device test results separately.
 | --- | --- |
 | [FoloToy/ai-passport](https://github.com/FoloToy/ai-passport) | Upstream open wearable AI platform: hardware facts, BSP, and the demo baseline |
 | [wzqvip/dsh-app](https://github.com/wzqvip/dsh-app) | DSH plugin package that surfaces agent questions and work progress; the device-friendly work-status and notification endpoints live here |
-| [DeepSeek Harness](https://github.com/deepseek-ai) | The agent host whose sessions this device mirrors |
+| [DeepSeek Harness](https://github.com/deepseek-ai) | The agent host this device is meant to mirror; today the device shows tasks a companion publishes |
 
 ## Hosted projects
 
