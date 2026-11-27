@@ -652,7 +652,14 @@ static void work_refresh(void)
 // Called with the LVGL lock held.
 static void passport_app_show_work_locked(void)
 {
+    // The setup screen goes before the work screen is built, not after. Built while setup (and its QR) was
+    // still alive, the work screen landed between allocations that were then freed, and the LVGL pool
+    // measured 69% fragmented with a largest free block of 1,312 bytes (device, 2026-11-27). Building it
+    // into the space setup just returned keeps the pool in one piece. Releasing first is safe: setup is
+    // not the active screen once another is about to be loaded, and nothing on it is referenced after.
     if (s_work == NULL) {
+        lv_screen_load(s_screen);
+        setup_release();
         build_work();
     }
     work_refresh();
@@ -747,6 +754,9 @@ void passport_app_show_settings(void)
         return;
     }
     if (s_settings == NULL) {
+        // Same order as the work screen: return the setup screen's memory before building a lasting one.
+        lv_screen_load(s_screen);
+        setup_release();
         build_settings();
     }
     settings_refresh();
@@ -806,15 +816,16 @@ bool passport_app_work_feed(const char *json)
         parsed.armed = s_work_view.armed;
     }
     s_work_view = parsed;
-    if (s_work == NULL) {
+    // Not built underneath the setup screen: that is what fragmented the pool. The view is kept, and the
+    // screen is built from it when it is first shown.
+    if (s_work == NULL && s_nav.page != PASSPORT_PAGE_SETUP) {
         build_work();
     }
     // A document that arrives while the home screen is showing takes it over, the way a notification
     // would. It does not interrupt the setup screen: someone mid-provisioning should not be thrown out
     // of it by a background update.
     if (passport_navigation_accept_work(&s_nav, changed, worth_showing)) {
-        lv_screen_load(s_work);
-        passport_navigation_show(&s_nav, PASSPORT_PAGE_WORK);
+        passport_app_show_work_locked();
     }
     work_refresh();
     bsp_lvgl_unlock();
@@ -1057,13 +1068,6 @@ esp_err_t passport_app_start(void)
     // must already point at the CJK-capable face.
     passport_fonts_init();
     build_home();
-    // The screens that live for the whole session are built now, before the setup screen can be. The setup
-    // screen (and its QR) is the one that comes and goes; built first, as it is on a device with no saved
-    // network, its deletion left holes between the long-lived screens and the LVGL pool measured 69%
-    // fragmented on 2026-11-27 with its largest free block at 1,312 bytes. Built in this order, the transient
-    // allocation sits after the permanent ones and is returned as one piece.
-    build_work();
-    build_settings();
     bsp_lvgl_unlock();
 
     s_running = true;
