@@ -93,6 +93,56 @@ DSH's pending questions and work status on loopback, publishes each pending call
 and posts the owner's choice back to DSH. Its endpoint shapes come from the `wzqvip/dsh-app` source and
 are not yet verified against a running DSH.
 
+## Claude Code hook (2026-11-27)
+
+[`tools/passport_claude_hook.py`](../../../tools/passport_claude_hook.py) is a Claude Code command hook
+that makes the device a remote for a Claude Code session. It reads the hook JSON on stdin, publishes
+under session `cc:<first 8 characters of the session id>` with the working directory's name as `task`,
+and waits for the press by polling `/answers` every 0.5 s:
+
+| Hook event | On the device | Press and hook output |
+| --- | --- | --- |
+| `PermissionRequest` (or `PreToolUse`) | "Allow <tool>?" in Chinese, a one-line preview of the command, path or URL, options Allow / Deny with actions `allow` / `deny` (Deny needs the second press) | the documented `allow` or `deny` decision |
+| `Stop` | "Claude finished this turn" in Chinese, last reply as preview, the four defaults | `continue` and `retry` block the stop so Claude keeps going; `stop`, `open` and no answer let it stop |
+| `Notification` | a waiting status, no question, no wait; only for elicitation and `agent_needs_input` types | nothing |
+
+When the bridge is unreachable, the question expires, the press is not recognised or
+`PASSPORT_HOOK_TIMEOUT` (default 120 s) passes, the hook prints nothing and exits 0, so Claude Code's
+own prompt decides. It never allows anything on an error. The question is taken off the device once
+decided or timed out. `permission_prompt` and `idle_prompt` notifications are skipped on purpose: the
+bridge keeps one document per session, so a status would replace the live question. The hook asks again
+when `stop_hook_active` is set, because it only blocks after a fresh physical press.
+
+Set `PASSPORT_BRIDGE_URL` and `PASSPORT_BRIDGE_TOKEN` in the environment Claude Code starts from, then
+add to `.claude/settings.json` (keep each `timeout` above `PASSPORT_HOOK_TIMEOUT`, or Claude Code
+cancels the hook first and its answer is lost):
+
+```json
+{
+  "hooks": {
+    "PermissionRequest": [
+      {"hooks": [{"type": "command", "timeout": 150,
+                  "command": "python3 \"$CLAUDE_PROJECT_DIR\"/tools/passport_claude_hook.py"}]}
+    ],
+    "Stop": [
+      {"hooks": [{"type": "command", "timeout": 150,
+                  "command": "python3 \"$CLAUDE_PROJECT_DIR\"/tools/passport_claude_hook.py"}]}
+    ],
+    "Notification": [
+      {"hooks": [{"type": "command", "timeout": 10,
+                  "command": "python3 \"$CLAUDE_PROJECT_DIR\"/tools/passport_claude_hook.py"}]}
+    ]
+  }
+}
+```
+
+Prefer `PermissionRequest`: it fires only when Claude Code would ask. `PreToolUse` fires for every tool
+call and needs a narrow `matcher`. `AskUserQuestion` and `ExitPlanMode` are left to the computer, since
+answering them needs the answer text in `updatedInput`. The preview sends the command or path to the
+device over the LAN; use a trusted network. Contract source: the
+[hooks reference](https://code.claude.com/docs/en/hooks), read 2026-11-27. Verified with a real bridge
+on loopback, not yet with a live Claude Code session or on the device.
+
 ## Voice uploads
 
 `POST /voice` accepts bounded little-endian PCM16, mono, 16 kHz, including chunked uploads.

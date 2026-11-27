@@ -81,6 +81,51 @@ python tools/passport_work_companion.py answer --help
 DSH 的待答问题和工作状态,把每个待答调用发布成独立会话,再把主人的选择回传给 DSH。接口形状取自
 `wzqvip/dsh-app` 源码,**尚未对着运行中的 DSH 验证**。
 
+## Claude Code 钩子(2026-11-27)
+
+[`tools/passport_claude_hook.py`](../../../tools/passport_claude_hook.py) 是一个 Claude Code 命令钩子,
+让设备成为 Claude Code 会话的遥控器。它从 stdin 读取钩子 JSON,以会话 `cc:<会话 ID 前 8 位>`、
+工作目录名作为 `task` 发布问题,并每 0.5 秒轮询 `/answers` 等待按键:
+
+| 钩子事件 | 设备上显示 | 按键与钩子输出 |
+| --- | --- | --- |
+| `PermissionRequest`(或 `PreToolUse`) | "允许 <工具>?",预览一行命令、路径或 URL,选项 允许/拒绝,动作 `allow`/`deny`(拒绝需按两次) | 文档规定的 `allow` 或 `deny` 决定 |
+| `Stop` | "Claude 这一轮做完了",预览为最后一条回复,四个默认动作 | `continue` 和 `retry` 阻止停止,Claude 继续;`stop`、`open` 或无人回答则让它停下 |
+| `Notification` | 只发等待状态,不提问、不等待;仅 elicitation 类与 `agent_needs_input` | 无输出 |
+
+桥接不可达、问题失效、按键无法识别或超过 `PASSPORT_HOOK_TIMEOUT`(默认 120 秒)时,钩子什么也不输出并
+以 0 退出,由 Claude Code 自己的提示来决定。出错时绝不自动允许。决定或超时后问题会从设备上撤下。
+`permission_prompt` 和 `idle_prompt` 通知被有意跳过:桥接每个会话只保留一份文档,状态会顶掉正在等待的问题。
+`stop_hook_active` 为真时钩子仍会再问,因为它只有在新的一次实体按键之后才会阻止停止。
+
+在启动 Claude Code 的环境里设置 `PASSPORT_BRIDGE_URL` 和 `PASSPORT_BRIDGE_TOKEN`,再写入
+`.claude/settings.json`(每个 `timeout` 要大于 `PASSPORT_HOOK_TIMEOUT`,否则 Claude Code 会先取消钩子,
+按键就丢了):
+
+```json
+{
+  "hooks": {
+    "PermissionRequest": [
+      {"hooks": [{"type": "command", "timeout": 150,
+                  "command": "python3 \"$CLAUDE_PROJECT_DIR\"/tools/passport_claude_hook.py"}]}
+    ],
+    "Stop": [
+      {"hooks": [{"type": "command", "timeout": 150,
+                  "command": "python3 \"$CLAUDE_PROJECT_DIR\"/tools/passport_claude_hook.py"}]}
+    ],
+    "Notification": [
+      {"hooks": [{"type": "command", "timeout": 10,
+                  "command": "python3 \"$CLAUDE_PROJECT_DIR\"/tools/passport_claude_hook.py"}]}
+    ]
+  }
+}
+```
+
+优先用 `PermissionRequest`:只有 Claude Code 要询问时才触发。`PreToolUse` 每次调用工具都会触发,需要收窄
+`matcher`。`AskUserQuestion` 和 `ExitPlanMode` 留在电脑上回答,因为回答它们需要在 `updatedInput` 里填答案。
+预览会把命令或路径经局域网发到设备,请使用可信网络。协议依据:[钩子参考](https://code.claude.com/docs/en/hooks),
+2026-11-27 阅读。已在回环地址上用真实桥接验证,尚未在真实 Claude Code 会话或设备上验证。
+
 ## 语音上传
 
 `POST /voice` 接收有界小端 PCM16、单声道、16kHz，包括分块上传。
