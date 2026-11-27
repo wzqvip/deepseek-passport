@@ -11,6 +11,7 @@
 //   * The worker takes bsp_lvgl_lock() around every object it touches.
 //   * Every element the console should be able to address carries a name derived
 //     from what the user sees.
+#include "sdkconfig.h"
 #include "passport_app.h"
 
 #include <stdbool.h>
@@ -95,7 +96,12 @@ static bool s_mic_shown;
 static int s_work_badge;   // 0 none, 1 link error, 2 a task is published
 
 // The hint line, and the menu.
+#if CONFIG_PASSPORT_VOICE
 #define HINT_DEFAULT "按住OK说话   长按DOWN工作\n长按UP设置   双击UP待机"
+#else
+// Remote-control build: OK on the pet opens a waiting question, so the hint says that instead of talking.
+#define HINT_DEFAULT "OK 看等待的任务  长按DOWN工作\n长按UP设置   双击UP待机"
+#endif
 
 // A small settings menu, entered by holding UP and left by holding OK.
 //
@@ -590,7 +596,13 @@ static void work_refresh(void)
         return;
     }
     lv_label_set_text(s_work_task, (s_work_view.task[0] != '\0') ? s_work_view.task : "-");
-    lv_label_set_text(s_work_state, passport_work_state_name(s_work_view.state));
+    if (s_work_view.pending > 0) {
+        // Other sessions are waiting behind this one; answering this one brings the next forward.
+        lv_label_set_text_fmt(s_work_state, "+%d %s", s_work_view.pending,
+                              passport_work_state_name(s_work_view.state));
+    } else {
+        lv_label_set_text(s_work_state, passport_work_state_name(s_work_view.state));
+    }
 
     if (s_work_view.progress < 0) {
         // "Unknown" is drawn as absent, not as an empty bar, so a task whose bridge does not
@@ -626,18 +638,20 @@ static void work_refresh(void)
         }
         lv_obj_remove_flag(s_work_options[i], LV_OBJ_FLAG_HIDDEN);
         const bool chosen = (i == s_work_view.selected);
-        lv_label_set_text_fmt(s_work_options[i], "%s %s", chosen ? ">" : " ",
-                              s_work_view.options[i]);
+        if (chosen && s_work_view.armed) {
+            lv_label_set_text_fmt(s_work_options[i], "! 再按OK确认: %s", s_work_view.options[i]);
+        } else {
+            lv_label_set_text_fmt(s_work_options[i], "%s %s", chosen ? ">" : " ",
+                                  s_work_view.options[i]);
+        }
         lv_obj_set_style_text_color(s_work_options[i],
                                     lv_color_hex(chosen ? APP_ACCENT : APP_MUTED), 0);
     }
 }
 
-void passport_app_show_work(void)
+// Called with the LVGL lock held.
+static void passport_app_show_work_locked(void)
 {
-    if (!bsp_lvgl_lock(1000)) {
-        return;
-    }
     if (s_work == NULL) {
         build_work();
     }
@@ -645,6 +659,14 @@ void passport_app_show_work(void)
     lv_screen_load(s_work);
     passport_navigation_show(&s_nav, PASSPORT_PAGE_WORK);
     setup_release();
+}
+
+void passport_app_show_work(void)
+{
+    if (!bsp_lvgl_lock(1000)) {
+        return;
+    }
+    passport_app_show_work_locked();
     bsp_lvgl_unlock();
 }
 
@@ -781,6 +803,7 @@ bool passport_app_work_feed(const char *json)
     if (passport_work_same_question(&parsed, &s_work_view)) {
         parsed.selected = s_work_view.selected;
         parsed.answered = s_work_view.answered;
+        parsed.armed = s_work_view.armed;
     }
     s_work_view = parsed;
     if (s_work == NULL) {
@@ -1104,12 +1127,22 @@ void passport_app_key(bsp_btn_t btn, bsp_btn_ev_t ev)
             passport_app_show_settings();
         else passport_app_show_home();
         break;
+#if CONFIG_PASSPORT_VOICE
     case PASSPORT_NAV_TALK_DOWN:
         passport_speech_talk_down();
         break;
     case PASSPORT_NAV_TALK_UP:
         passport_speech_talk_up();
         break;
+#else
+    case PASSPORT_NAV_TALK_DOWN:
+        // No voice in this build: the press that would have started talking opens the work screen, so
+        // "hear the chime, press OK, press OK" is the whole interaction.
+        passport_app_show_work_locked();
+        break;
+    case PASSPORT_NAV_TALK_UP:
+        break;
+#endif
     case PASSPORT_NAV_SLEEP:
         s_settings_act = SETTINGS_ACT_STANDBY;
         s_settings_generation = s_nav.generation;

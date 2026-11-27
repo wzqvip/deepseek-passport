@@ -108,6 +108,12 @@ bool passport_work_parse(const char *json, passport_work_view_t *view)
         next.option_count++;
     }
 
+    bool had_pending = false;
+    const int pending = passport_json_int(json, len, "pending", &had_pending);
+    if (had_pending) {
+        next.pending = (pending < 0) ? 0 : ((pending > 99) ? 99 : pending);
+    }
+
     bool had_selected = false;
     const int selected = passport_json_int(json, len, "selected", &had_selected);
     if (had_selected && selected >= 0 && selected < next.option_count) {
@@ -257,6 +263,20 @@ bool passport_work_awaiting_answer(const passport_work_view_t *view)
            !view->answered;
 }
 
+bool passport_work_destructive(const char *action)
+{
+    static const char *const names[] = { "stop", "cancel", "abort", "deny", "reject", "revert" };
+    if (action == NULL || action[0] == '\0') {
+        return false;
+    }
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        if (strcmp(action, names[i]) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 passport_work_action_t passport_work_key(passport_work_view_t *view, passport_work_key_t key)
 {
     if (view == NULL) {
@@ -269,6 +289,7 @@ passport_work_action_t passport_work_key(passport_work_view_t *view, passport_wo
             return PASSPORT_WORK_ACT_NONE;
         }
         view->selected = (view->selected == 0) ? view->option_count - 1 : view->selected - 1;
+        view->armed = false;
         return PASSPORT_WORK_ACT_REDRAW;
 
     case PASSPORT_WORK_KEY_DOWN:
@@ -276,6 +297,7 @@ passport_work_action_t passport_work_key(passport_work_view_t *view, passport_wo
             return PASSPORT_WORK_ACT_NONE;
         }
         view->selected = (view->selected + 1) % view->option_count;
+        view->armed = false;
         return PASSPORT_WORK_ACT_REDRAW;
 
     case PASSPORT_WORK_KEY_CONFIRM:
@@ -284,6 +306,11 @@ passport_work_action_t passport_work_key(passport_work_view_t *view, passport_wo
         if (!passport_work_awaiting_answer(view)) {
             return PASSPORT_WORK_ACT_NONE;
         }
+        if (passport_work_destructive(passport_work_selected_action(view)) && !view->armed) {
+            view->armed = true;
+            return PASSPORT_WORK_ACT_REDRAW;
+        }
+        view->armed = false;
         view->answered = true;
         return PASSPORT_WORK_ACT_SEND_ANSWER;
 

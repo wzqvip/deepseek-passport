@@ -54,6 +54,12 @@ typedef struct {
     int progress;               // 0 to 100, or -1 when the document did not say
     passport_work_state_t state;
     bool answered;              // an answer has been sent for the current question
+    // A destructive choice (see passport_work_destructive) takes two presses: the first arms it and the
+    // screen says so, the second sends it. A device that lives in a pocket must not stop an agent because
+    // it was sat on. Moving the selection disarms.
+    bool armed;
+    // How many other sessions are waiting behind this one, as the bridge counts them. 0 when it did not say.
+    int pending;
 } passport_work_view_t;
 
 typedef enum {
@@ -111,6 +117,9 @@ bool passport_work_choice_json(const char *question_id, const char *answer, cons
 passport_work_action_t passport_work_key(passport_work_view_t *view, passport_work_key_t key);
 
 const char *passport_work_state_name(passport_work_state_t state);
+
+// Whether an action name is one that needs the second press: stopping, cancelling, denying or undoing.
+bool passport_work_destructive(const char *action);
 
 // Whether the device is showing a question the owner can answer.
 bool passport_work_awaiting_answer(const passport_work_view_t *view);

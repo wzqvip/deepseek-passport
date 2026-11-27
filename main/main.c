@@ -7,6 +7,7 @@
 //   确定 短按   宠物回应(开心一阵)
 //   确定 长按   待机预览开/关(真正的电源管理属于后续里程碑)
 //   上/下 短按  切换宠物表情,便于用串口控制台逐一核对素材
+#include "sdkconfig.h"
 #include <stdatomic.h>
 
 #include "bsp_i2c.h"
@@ -197,6 +198,7 @@ void app_main(void) {
 
     // Conversation worker. It owns the stack a TLS handshake needs, so the button and
     // console tasks never have to host network work.
+#if CONFIG_PASSPORT_VOICE
     if (passport_chat_start() != ESP_OK) {
         ESP_LOGE(TAG, "对话线程启动失败;按 OK 将无法提问");
     }
@@ -206,6 +208,11 @@ void app_main(void) {
     if (passport_speech_start() != ESP_OK) {
         ESP_LOGE(TAG, "语音线程启动失败;按住 OK 将无法说话");
     }
+#else
+    // Remote-control build (the default since 2026-11-27): no chat or speech worker, so their buffers and
+    // the TLS session they need are never allocated. The audio path stays for the chimes.
+    ESP_LOGI(TAG, "遥控器固件:语音与对话未编译进启动流程(CONFIG_PASSPORT_VOICE=n)");
+#endif
 
     // Work mode's bridge client. Its own task, because polling and posting are network work.
     if (passport_work_client_start() != ESP_OK) {

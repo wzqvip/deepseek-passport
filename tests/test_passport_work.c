@@ -204,5 +204,30 @@ int main(void)
     assert(body[0] == '\0');
     assert(!passport_work_answer_json(NULL, "", body, sizeof(body)));
     assert(passport_work_answer_json(NULL, "yes", body, sizeof(body)));
+
+    // Remote-control defaults: "stop" takes two presses, moving disarms, "continue" goes at once.
+    const char *REMOTE = "{\"task\":\"refactor\",\"state\":\"waiting\",\"question\":\"next?\","
+        "\"question_id\":\"q-r\",\"option0\":\"继续\",\"action0\":\"continue\","
+        "\"option1\":\"停止\",\"action1\":\"stop\",\"pending\":2}";
+    assert(passport_work_parse(REMOTE, &view));
+    assert(view.pending == 2);
+    assert(view.selected == 0 && !view.armed);
+    assert(passport_work_destructive("stop") && passport_work_destructive("deny"));
+    assert(!passport_work_destructive("continue") && !passport_work_destructive(NULL) && !passport_work_destructive(""));
+    assert(passport_work_key(&view, PASSPORT_WORK_KEY_DOWN) == PASSPORT_WORK_ACT_REDRAW);
+    assert(passport_work_key(&view, PASSPORT_WORK_KEY_CONFIRM) == PASSPORT_WORK_ACT_REDRAW);
+    assert(view.armed && !view.answered);
+    assert(passport_work_key(&view, PASSPORT_WORK_KEY_UP) == PASSPORT_WORK_ACT_REDRAW);
+    assert(!view.armed);
+    assert(passport_work_key(&view, PASSPORT_WORK_KEY_DOWN) == PASSPORT_WORK_ACT_REDRAW);
+    assert(passport_work_key(&view, PASSPORT_WORK_KEY_CONFIRM) == PASSPORT_WORK_ACT_REDRAW);
+    assert(passport_work_key(&view, PASSPORT_WORK_KEY_CONFIRM) == PASSPORT_WORK_ACT_SEND_ANSWER);
+    assert(view.answered && !view.armed);
+    assert(strcmp(passport_work_selected_action(&view), "stop") == 0);
+    assert(passport_work_parse(REMOTE, &view));
+    assert(passport_work_key(&view, PASSPORT_WORK_KEY_CONFIRM) == PASSPORT_WORK_ACT_SEND_ANSWER);
+    assert(strcmp(passport_work_selected_action(&view), "continue") == 0);
+    assert(passport_work_parse("{\"task\":\"t\",\"pending\":-4}", &view) && view.pending == 0);
+    assert(passport_work_parse("{\"task\":\"t\",\"pending\":500}", &view) && view.pending == 99);
     return 0;
 }

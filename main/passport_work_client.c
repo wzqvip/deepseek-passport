@@ -1,4 +1,5 @@
 // main/passport_work_client.c
+#include "sdkconfig.h"
 #include "passport_work_client.h"
 
 #include <stdio.h>
@@ -16,6 +17,12 @@
 #include "passport_power.h"
 #include "passport_wifi.h"
 #include "passport_work.h"
+
+#if CONFIG_PASSPORT_VOICE
+#define PASSPORT_VOICE_ENABLED 1
+#else
+#define PASSPORT_VOICE_ENABLED 0
+#endif
 
 static const char *TAG = "passport_work_cl";
 
@@ -184,7 +191,7 @@ static void poll_once(void)
         s_status_version = version;
     }
     bool unchanged = false;
-    const int flag = passport_json_int(document, passport_json_len(document), "unchanged", &unchanged);
+    (void)passport_json_int(document, passport_json_len(document), "unchanged", &unchanged);
     if (unchanged) {   // presence is enough; the bridge sends 1, and a JSON true must not become a parse failure
         s_consecutive_failures = 0;
         snprintf(s_last, sizeof(s_last), "bridge quiet (version %d)", s_status_version);
@@ -240,7 +247,7 @@ static void poll_once(void)
         passport_power_activity(); // Connected standby must surface a new question.
     }
     const uint8_t mode = passport_config_current()->notify_mode;
-    if (announce && mode >= 2u && (parsed.state == PASSPORT_WORK_WAITING ||
+    if (PASSPORT_VOICE_ENABLED && announce && mode >= 2u && (parsed.state == PASSPORT_WORK_WAITING ||
         parsed.state == PASSPORT_WORK_DONE || parsed.state == PASSPORT_WORK_FAILED)) {
         const char *text = parsed.question[0] ? parsed.question : parsed.task;
         const esp_err_t queued = passport_speech_request_speak(text);

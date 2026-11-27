@@ -1,0 +1,13 @@
+menu "DeepSeek Passport"
+
+config PASSPORT_VOICE
+    bool "Voice conversation: push-to-talk, chat and spoken answers"
+    default n
+    help
+        Off by default since 2026-11-27: the product is a pocket remote for agents running on a
+        computer. With this off, the chat and speech workers never start, so their buffers and the
+        TLS session they need are never allocated, and OK on the pet opens a waiting question
+        instead of recording. The audio path stays for the work-mode chimes. Turn it on to get the
+        push-to-talk conversation back; nothing else changes.
+
+endmenu
